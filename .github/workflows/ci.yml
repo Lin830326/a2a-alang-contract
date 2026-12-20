@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: Install Z3
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y z3
+
+      - name: Build and install A-Lang Omega (v2.4.1)
+        run: |
+          git clone --depth 1 --branch v2.4.1 https://github.com/Lin830326/alang.git /tmp/alang
+          cd /tmp/alang/go
+          go build -o /usr/local/bin/alang ./cmd/alang
+          alang --version
+
+      - name: Formally verify .alang contract specs (Z3 strict)
+        run: |
+          alang check specs/seller_quote.alang --z3 --strict
+          alang check specs/buyer_policy.alang --z3 --strict
+
+      - name: Run go vet and full E2E + adversarial test suite (with -race)
+        run: |
+          go vet ./...
+          go test -race -v -count=1 ./...
+
+      - name: Run live A2A v1.0 SAT + UNSAT Farkas demo
+        run: go run ./cmd/demo
