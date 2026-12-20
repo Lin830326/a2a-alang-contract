@@ -68,7 +68,7 @@ func Negotiate(ctx context.Context, cardURL string, opts Options) (*Outcome, err
 		return nil, fmt.Errorf("seller AgentCard does not advertise extension %s", contractext.URI)
 	}
 
-	// 2. Create official A2A Client with a2aext.NewActivator requesting our extension URI.
+	// 2. Create A2A Client (a2aproject/a2a-go/v2) with a2aext.NewActivator requesting our extension URI.
 	activator := a2aext.NewActivator(contractext.URI)
 	client, err := a2aclient.NewFromCard(ctx, card, a2aclient.WithCallInterceptors(activator))
 	if err != nil {
@@ -199,9 +199,25 @@ func Negotiate(ctx context.Context, cardURL string, opts Options) (*Outcome, err
 	}
 	outcome.FinalState = finalTask.Status.State
 	outcome.Duration = time.Since(start)
+	if finalTask.Status.State != a2a.TaskStateRejected {
+		return outcome, fmt.Errorf("seller did not accept Farkas refutation cleanly: state=%s", finalTask.Status.State)
+	}
+	if !hasRefutationArtifact(finalTask) {
+		return outcome, fmt.Errorf("rejected task missing verified %s artifact", contractext.KindFarkasRefutation)
+	}
 	outcome.Status = "refuted_unsat"
 	outcome.FarkasRefutation = &refPayload
 	return outcome, nil
+}
+
+func hasRefutationArtifact(task *a2a.Task) bool {
+	for _, art := range task.Artifacts {
+		kind, _, ok := contractext.ExtractEnvelope(art.Parts)
+		if ok && kind == contractext.KindFarkasRefutation {
+			return true
+		}
+	}
+	return false
 }
 
 func sendExpectTask(ctx context.Context, client *a2aclient.Client, msg *a2a.Message) (*a2a.Task, error) {

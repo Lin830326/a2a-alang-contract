@@ -2,7 +2,7 @@
 
 <h1>a2a-alang-contract</h1>
 
-<p><b>以官方 <a href="https://a2a-protocol.org">A2A v1.0</a> Extension（<code>a2aproject/a2a-go/v2</code>）與 <code>A-Lang Ω</code> 打造的可驗證、不洩密多代理合約協商層。</b></p>
+<p><b>基於官方 <code>a2aproject/a2a-go/v2</code> SDK 與 <code>A-Lang Ω</code> 打造的合規 <a href="https://a2a-protocol.org">A2A v1.0</a> 可驗證、不洩密多代理合約協商社群擴充。</b></p>
 
 <p>
   <a href="#實測數據總覽"><b>實測成績</b></a> ·
@@ -26,8 +26,8 @@
 
 ---
 
-> **100% 本地運行 · 每筆交易零 LLM Token · 無解證明零 Z3 執行期信任 · 原生對接官方 `a2aproject/a2a-go/v2` JSON-RPC。**  
-> 在 Google / Linux Foundation 主導的 A2A v1.0 協議之上直接疊加人類可審閱、數學可驗證的 **Verifiable Contract Extension**（`https://lin830326.github.io/alang/extensions/verifiable-contract/v1`），既不外洩賣方私密成本，也不依賴人類看不懂的黑箱 AI 自創語言。
+> **100% 本地運行 · 每筆交易零 LLM Token · 無解證明零 Z3 執行期信任 · 基於 `a2aproject/a2a-go/v2` JSON-RPC。**  
+> 在標準 A2A v1.0 協議之上直接疊加人類可審閱、數學可驗證的 **Verifiable Contract Extension**（[`https://lin830326.github.io/alang/extensions/verifiable-contract/v1`](https://lin830326.github.io/alang/extensions/verifiable-contract/v1)），既不外洩賣方私密成本，也不依賴人類看不懂的黑箱 AI 自創語言。*（獨立開源社群擴充，非 Google 或 Linux Foundation A2A 專案官方維護或背書。）*
 
 **直接貼給你的 Coding Agent 開始**（Claude Code、Cursor、Codex、Antigravity、Gemini CLI）：
 
@@ -127,7 +127,7 @@ sequenceDiagram
 | [`contractext/extension.go`](../../contractext/extension.go) | A2A v1.0 Extension URI、`AgentExtension`、型別化 `DataPart` 與 Ed25519 簽驗 | `e2e_test.go` |
 | [`contractext/farkas.go`](../../contractext/farkas.go) | 純 Go `math/big.Rat` 零 Z3 信任 Farkas 驗證器與 `VerifyFarkasBindsConstraint` | [`contractext/farkas_test.go`](../../contractext/farkas_test.go)（6 項防偽測試：負乘數、未消元、藏變數、竄改 RHS 等） |
 | [`contractext/alang_cli.go`](../../contractext/alang_cli.go) | 零 Shell 注入 `alang 2.4+` Go 呼叫封裝 | `e2e_test.go` |
-| [`seller/agent.go`](../../seller/agent.go) · [`buyer/client.go`](../../buyer/client.go) | 官方 `a2asrv.AgentExecutor` JSON-RPC 伺服器與 `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](../../e2e_test.go)（SAT、UNSAT Farkas、壓價／偽造參數、假 Farkas 攔截） |
+| [`seller/agent.go`](../../seller/agent.go) · [`buyer/client.go`](../../buyer/client.go) | `a2asrv.AgentExecutor` JSON-RPC 伺服器與 `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](../../e2e_test.go)（SAT、UNSAT Farkas、壓價／偽造參數、假 Farkas 攔截、無擴充純文字防護） |
 | [`cmd/demo/main.go`](../../cmd/demo/main.go) | 獨立雙情境實機示範 | `go run ./cmd/demo` ＋ GitHub Actions CI |
 
 ---
@@ -138,7 +138,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **[`State-Loop`](https://github.com/Lin830326/state-loop)** *(旗艦主角)* | `State over Action` ＋ `Dual-Loop` 交易守門核心、CaMeL 汙點隔離、0-Token 經驗結晶與 1 秒 SQLite 回滾 | Node >= 24（0 npm 依賴）· MCP |
 | **[`A-Lang Ω` (`alang`)](https://github.com/Lin830326/alang)** *(語言底座)* | Z3 驗證策略、`.alang-cas` Merkle 記憶與 A2A 契約語言，編譯為零依賴 WASM / TS / Py / Go / Rust 2021 | Go（0 依賴）· 13 MCP 工具 |
-| **`a2a-alang-contract`** *(本專案)* | 官方 `a2aproject/a2a-go/v2` Extension，提供不洩密 Z3 殘差協商與純 Go Farkas 反駁證明 | Go 1.26+ · A2A v1.0 JSON-RPC |
+| **`a2a-alang-contract`** *(本專案)* | 基於 `a2aproject/a2a-go/v2` 的合規 A2A v1.0 社群擴充，提供不洩密 Z3 殘差協商與純 Go Farkas 反駁證明 | Go 1.26+ · A2A v1.0 JSON-RPC |
 | **[`Phycord`](https://github.com/Lin830326/phycord)** | 零信任跨視窗護欄、階段記憶切片與仿生空間導航 | Go（0 依賴）· 15 MCP 工具 |
 | **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** | 無截圖 CDP DOM 幾何、遮蔽與主動對抗式 UI 審計器 | Node >= 24（0 npm 依賴） |
 

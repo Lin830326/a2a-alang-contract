@@ -2,7 +2,7 @@
 
 <h1>a2a-alang-contract</h1>
 
-<p><b>Verifiable, secret-redacted multi-agent contract negotiation as an official <a href="https://a2a-protocol.org">A2A v1.0</a> Extension in Go — powered by <code>a2aproject/a2a-go/v2</code> and <code>A-Lang Ω</code>.</b></p>
+<p><b>Verifiable, secret-redacted multi-agent contract negotiation as a standards-compliant <a href="https://a2a-protocol.org">A2A v1.0</a> Extension in Go — built on <code>a2aproject/a2a-go/v2</code> and <code>A-Lang Ω</code>.</b></p>
 
 <p>
   <a href="#measured-results"><b>Benchmarks</b></a> ·
@@ -26,8 +26,8 @@
 
 ---
 
-> **100% local · Zero LLM tokens per deal · Zero Z3 runtime trust on refutation · Official `a2aproject/a2a-go/v2` JSON-RPC.**  
-> Drops an auditable, mathematically checked **Verifiable Contract Layer** (`https://lin830326.github.io/alang/extensions/verifiable-contract/v1`) onto standard Google / Linux Foundation A2A v1.0 agents — without exposing private seller costs or trusting opaque AI-invented languages.
+> **100% local · Zero LLM tokens per deal · Zero Z3 runtime trust on refutation · Built on `a2aproject/a2a-go/v2` JSON-RPC.**  
+> Drops an auditable, mathematically checked **Verifiable Contract Layer** ([`https://lin830326.github.io/alang/extensions/verifiable-contract/v1`](https://lin830326.github.io/alang/extensions/verifiable-contract/v1)) onto standards-compliant A2A v1.0 agents — without exposing private seller costs or trusting opaque AI-invented languages. *(Independent community extension — not affiliated with or endorsed by Google or the Linux Foundation A2A project.)*
 
 **Give this to your coding agent** (Claude Code, Cursor, Codex, Antigravity, Gemini CLI):
 
@@ -127,7 +127,7 @@ sequenceDiagram
 | [`contractext/extension.go`](contractext/extension.go) | A2A v1.0 Extension URI, `AgentExtension`, typed `DataPart` envelopes, Ed25519 receipt signing | `e2e_test.go` |
 | [`contractext/farkas.go`](contractext/farkas.go) | Pure-Go `math/big.Rat` zero-Z3-trust Farkas verifier + `VerifyFarkasBindsConstraint` | [`contractext/farkas_test.go`](contractext/farkas_test.go) (6 tests incl. negative multiplier, uncanceled/smuggled var, tampered RHS) |
 | [`contractext/alang_cli.go`](contractext/alang_cli.go) | Zero-shell-injection Go wrapper for `alang 2.4+` | `e2e_test.go` |
-| [`seller/agent.go`](seller/agent.go) · [`buyer/client.go`](buyer/client.go) | Official `a2asrv.AgentExecutor` JSON-RPC Server & `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](e2e_test.go) (SAT, UNSAT Farkas, lowball/spoof block, forged Farkas block) |
+| [`seller/agent.go`](seller/agent.go) · [`buyer/client.go`](buyer/client.go) | `a2asrv.AgentExecutor` JSON-RPC Server & `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](e2e_test.go) (SAT, UNSAT Farkas, lowball/spoof block, forged Farkas block, plain-text guard) |
 | [`cmd/demo/main.go`](cmd/demo/main.go) | Self-contained two-scenario live demo | `go run ./cmd/demo` + GitHub Actions CI |
 
 ---
@@ -138,7 +138,7 @@ sequenceDiagram
 | :--- | :--- | :--- |
 | **[`State-Loop`](https://github.com/Lin830326/state-loop)** *(Flagship)* | `State over Action` + `Dual-Loop` transactional guard, CaMeL taint isolation, 0-token crystallization & 1s SQLite undo | Node >= 24 (0 npm deps) · MCP |
 | **[`A-Lang Ω` (`alang`)](https://github.com/Lin830326/alang)** *(Language Core)* | Z3-verified policy, `.alang-cas` Merkle memory & A2A contract language emitting zero-dep WASM / TS / Py / Go / Rust 2021 | Go (0 deps) · 13 MCP tools |
-| **`a2a-alang-contract`** *(This repo)* | Official `a2aproject/a2a-go/v2` Extension for secret-redacted Z3 negotiation & pure-Go Farkas refutation | Go 1.26+ · A2A v1.0 JSON-RPC |
+| **`a2a-alang-contract`** *(This repo)* | Community A2A v1.0 Extension built on `a2aproject/a2a-go/v2` for secret-redacted Z3 negotiation & pure-Go Farkas refutation | Go 1.26+ · A2A v1.0 JSON-RPC |
 | **[`Phycord`](https://github.com/Lin830326/phycord)** | Zero-trust multi-window guardrails, stage-sliced memory & biomimetic spatial navigation | Go (0 deps) · 15 MCP tools |
 | **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** | Screenshot-free CDP DOM geometry, occlusion & active adversarial UI auditor | Node >= 24 (0 npm deps) |
 

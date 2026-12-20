@@ -131,7 +131,8 @@ func (a *Agent) Execute(ctx context.Context, ec *a2asrv.ExecutorContext) iter.Se
 
 		kind, rawPayload, ok := contractext.ExtractEnvelope(ec.Message.Parts)
 		if !ok {
-			yield(failEvent(ec, "expected verifiable-contract extension DataPart"), nil)
+			a.deleteSession(ec.TaskID)
+			yield(rejectEvent(ec, fmt.Sprintf("this agent requires the A2A extension %s with a structured DataPart envelope (kind: rfq | deal_proposal | farkas_refutation)", contractext.URI)), nil)
 			return
 		}
 
@@ -181,6 +182,9 @@ func (a *Agent) handleRFQ(ctx context.Context, ec *a2asrv.ExecutorContext, raw j
 		return
 	}
 
+	if rfq.ContractID == "" {
+		rfq.ContractID = string(ec.TaskID)
+	}
 	floorPrice := int64(a.cfg.SecretCost + a.cfg.MinMargin)
 	a.mu.Lock()
 	a.sessions[ec.TaskID] = taskSession{
@@ -235,6 +239,7 @@ func (a *Agent) handleDealProposal(ctx context.Context, ec *a2asrv.ExecutorConte
 		return
 	}
 	if prop.WorldHash != sess.WorldHash {
+		a.deleteSession(ec.TaskID)
 		yield(rejectEvent(ec, "world_hash mismatch: proposal does not match active residual quote"), nil)
 		return
 	}
@@ -253,10 +258,12 @@ func (a *Agent) handleDealProposal(ctx context.Context, ec *a2asrv.ExecutorConte
 
 	runRes, err := a.cfg.CLI.RunRule(ctx, a.cfg.SpecPath, a.cfg.Unit, evalInput)
 	if err != nil {
+		a.deleteSession(ec.TaskID)
 		yield(failEvent(ec, fmt.Sprintf("seller rule execution error: %v", err)), nil)
 		return
 	}
 	if !runRes.OK {
+		a.deleteSession(ec.TaskID)
 		yield(rejectEvent(ec, fmt.Sprintf("proposal rejected by seller contract %q: terms violate seller invariants", a.cfg.Unit)), nil)
 		return
 	}
@@ -314,6 +321,7 @@ func (a *Agent) handleFarkasRefutation(ec *a2asrv.ExecutorContext, raw json.RawM
 		return
 	}
 	if ref.WorldHash != sess.WorldHash {
+		a.deleteSession(ec.TaskID)
 		yield(failEvent(ec, "world_hash mismatch on Farkas refutation"), nil)
 		return
 	}
@@ -321,6 +329,7 @@ func (a *Agent) handleFarkasRefutation(ec *a2asrv.ExecutorContext, raw json.RawM
 	// Zero-Z3-trust algebraic verification in pure Go math/big.Rat!
 	// Also proves the refutation actively binds Seller's real residual floor constraint.
 	if err := contractext.VerifyFarkasBindsConstraint(&ref.Certificate, sess.ExpectedFloorConstraint); err != nil {
+		a.deleteSession(ec.TaskID)
 		yield(failEvent(ec, fmt.Sprintf("invalid Farkas refutation certificate: %v", err)), nil)
 		return
 	}
@@ -347,6 +356,12 @@ func (a *Agent) handleFarkasRefutation(ec *a2asrv.ExecutorContext, raw json.RawM
 		a2a.NewTextPart(fmt.Sprintf("Farkas infeasibility proof verified (0 <= %s < 0); deal mathematically closed as infeasible.", ref.Certificate.ContradictionRHS)),
 	)
 	yield(a2a.NewStatusUpdateEvent(ec, a2a.TaskStateRejected, msg), nil)
+}
+
+func (a *Agent) deleteSession(id a2a.TaskID) {
+	a.mu.Lock()
+	delete(a.sessions, id)
+	a.mu.Unlock()
 }
 
 func failEvent(ec *a2asrv.ExecutorContext, reason string) *a2a.TaskStatusUpdateEvent {

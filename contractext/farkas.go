@@ -32,6 +32,14 @@ type FarkasCertificate struct {
 	ContradictionRHS string             `json:"contradiction_rhs"`
 }
 
+// Defensive bounds to prevent untrusted peers from triggering CPU/memory DoS
+// with huge constraint matrices or arbitrarily long rational strings.
+const (
+	MaxFarkasConstraints = 1024
+	MaxFarkasVariables   = 1024
+	MaxFarkasRationalLen = 64
+)
+
 // VerifyFarkas independently verifies a Farkas dual refutation certificate using exact
 // arbitrary-precision rational arithmetic (math/big.Rat) — zero Z3, zero floats.
 func VerifyFarkas(cert *FarkasCertificate) error {
@@ -41,6 +49,9 @@ func VerifyFarkas(cert *FarkasCertificate) error {
 	if len(cert.Constraints) == 0 {
 		return fmt.Errorf("farkas: empty constraints")
 	}
+	if len(cert.Constraints) > MaxFarkasConstraints {
+		return fmt.Errorf("farkas: constraints count %d exceeds limit %d", len(cert.Constraints), MaxFarkasConstraints)
+	}
 	if len(cert.Multipliers) != len(cert.Constraints) {
 		return fmt.Errorf("farkas: multipliers count (%d) != constraints count (%d)", len(cert.Multipliers), len(cert.Constraints))
 	}
@@ -49,7 +60,11 @@ func VerifyFarkas(cert *FarkasCertificate) error {
 	ys := make([]*big.Rat, len(cert.Multipliers))
 	hasPositive := false
 	for i, ms := range cert.Multipliers {
-		y, ok := new(big.Rat).SetString(strings.TrimSpace(ms))
+		trimmed := strings.TrimSpace(ms)
+		if len(trimmed) == 0 || len(trimmed) > MaxFarkasRationalLen {
+			return fmt.Errorf("farkas: multiplier[%d] length %d out of bounds (1..%d)", i, len(trimmed), MaxFarkasRationalLen)
+		}
+		y, ok := new(big.Rat).SetString(trimmed)
 		if !ok {
 			return fmt.Errorf("farkas: invalid rational multiplier[%d]=%q", i, ms)
 		}
@@ -75,6 +90,9 @@ func VerifyFarkas(cert *FarkasCertificate) error {
 		for v := range c.Coeffs {
 			varSet[v] = struct{}{}
 		}
+	}
+	if len(varSet) > MaxFarkasVariables {
+		return fmt.Errorf("farkas: variable count %d exceeds limit %d", len(varSet), MaxFarkasVariables)
 	}
 	allVars := make([]string, 0, len(varSet))
 	for v := range varSet {
@@ -102,7 +120,11 @@ func VerifyFarkas(cert *FarkasCertificate) error {
 		term := new(big.Rat).Mul(ys[i], big.NewRat(c.RHS, 1))
 		rhsSum.Add(rhsSum, term)
 	}
-	declaredRHS, ok := new(big.Rat).SetString(strings.TrimSpace(cert.ContradictionRHS))
+	declaredTrimmed := strings.TrimSpace(cert.ContradictionRHS)
+	if len(declaredTrimmed) == 0 || len(declaredTrimmed) > MaxFarkasRationalLen {
+		return fmt.Errorf("farkas: contradiction_rhs length %d out of bounds (1..%d)", len(declaredTrimmed), MaxFarkasRationalLen)
+	}
+	declaredRHS, ok := new(big.Rat).SetString(declaredTrimmed)
 	if !ok {
 		return fmt.Errorf("farkas: invalid contradiction_rhs %q", cert.ContradictionRHS)
 	}

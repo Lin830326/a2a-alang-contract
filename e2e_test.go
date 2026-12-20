@@ -206,3 +206,28 @@ func TestSellerRejectsForgedFarkasCertificate(t *testing.T) {
 		t.Fatalf("expected seller to FAIL forged unrelated Farkas proof, got state=%s", task2.Status.State)
 	}
 }
+
+func TestSellerHandlesPlainTextWithoutExtensionCleanly(t *testing.T) {
+	ctx := context.Background()
+	_, srv := startTestSeller(t)
+
+	card, err := agentcard.DefaultResolver.Resolve(ctx, srv.URL)
+	if err != nil {
+		t.Fatalf("resolve card: %v", err)
+	}
+	// Plain A2A client that does NOT activate contractext.URI and sends plain text.
+	client, err := a2aclient.NewFromCard(ctx, card)
+	if err != nil {
+		t.Fatalf("new plain client: %v", err)
+	}
+	resp, err := client.SendMessage(ctx, &a2a.SendMessageRequest{
+		Message: a2a.NewMessage(a2a.MessageRoleUser, a2a.NewTextPart("hello without extension")),
+	})
+	if err != nil {
+		t.Fatalf("plain message send failed: %v", err)
+	}
+	task := resp.(*a2a.Task)
+	if task.Status.State != a2a.TaskStateRejected {
+		t.Fatalf("expected REJECTED with extension guidance for non-extension plain text, got %s", task.Status.State)
+	}
+}

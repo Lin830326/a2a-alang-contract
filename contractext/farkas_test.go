@@ -99,6 +99,19 @@ func TestVerifyFarkas_RejectsForgeries(t *testing.T) {
 			},
 			wantErr: "not strictly negative",
 		},
+		{
+			name: "oversized rational string DoS guard",
+			cert: &FarkasCertificate{
+				Variables: []string{"u:price"},
+				Constraints: []LinearConstraint{
+					{Label: "c1", Coeffs: map[string]int64{"u:price": 1}, RHS: 7000},
+					{Label: "c2", Coeffs: map[string]int64{"u:price": -1}, RHS: -7600},
+				},
+				Multipliers:      []string{strings.Repeat("9", MaxFarkasRationalLen+1), "1"},
+				ContradictionRHS: "-600",
+			},
+			wantErr: "out of bounds",
+		},
 	}
 
 	for _, tc := range cases {
