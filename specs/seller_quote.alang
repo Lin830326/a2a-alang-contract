@@ -1,0 +1,18 @@
+(module "seller_quote")
+
+; Seller's private pricing contract: secret_cost stays strictly local.
+; When partially evaluated with --known '{"secret_cost":6900}' --redact-known,
+; A-Lang folds the secret into a safe residual constraint without exposing secret_cost.
+(rule seller_quote
+  (inputs
+    (secret_cost (int 1000 50000))
+    (price (int 1000 100000))
+    (lead_days (int 1 60)))
+  (require (>= price (+ secret_cost 700)) "E_BELOW_MIN_MARGIN"
+    (note "Agreed unit price must preserve at least $700 margin above seller cost"))
+  (require (<= price 50000) "E_PRICE_CEILING"
+    (note "Price must stay within contract ceiling"))
+  (require (>= lead_days 5) "E_LEAD_TIME_TOO_SHORT"
+    (note "Minimum manufacturing lead time is 5 days"))
+  (require (<= lead_days 30) "E_LEAD_TIME_TOO_LONG"
+    (note "Maximum fulfillment window is 30 days")))

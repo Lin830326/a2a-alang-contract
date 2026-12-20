@@ -1,0 +1,145 @@
+package contractext
+
+import (
+	"fmt"
+	"math/big"
+	"sort"
+	"strings"
+)
+
+// LinearConstraint represents a linear inequality in canonical <= form:
+//
+//	sum_j (Coeffs[var_j] * var_j) <= RHS
+type LinearConstraint struct {
+	Label  string           `json:"label"`
+	Coeffs map[string]int64 `json:"coeffs"`
+	RHS    int64            `json:"rhs"`
+}
+
+// FarkasCertificate is the exact JSON schema produced by `alang a2a refute`.
+// It proves linear infeasibility via Farkas' Lemma: there exist multipliers y_i >= 0 such that:
+//
+//	1. For every variable v: sum_i (y_i * coeff_{i,v}) == 0
+//	2. sum_i (y_i * rhs_i) == ContradictionRHS < 0
+//
+// Yielding the mathematical contradiction 0 <= ContradictionRHS < 0, independently checkable
+// in pure rational arithmetic with ZERO trust in Z3 or any LLM.
+type FarkasCertificate struct {
+	Theorem          string             `json:"theorem"`
+	Variables        []string           `json:"variables"`
+	Constraints      []LinearConstraint `json:"constraints"`
+	Multipliers      []string           `json:"multipliers"`
+	ContradictionRHS string             `json:"contradiction_rhs"`
+}
+
+// VerifyFarkas independently verifies a Farkas dual refutation certificate using exact
+// arbitrary-precision rational arithmetic (math/big.Rat) — zero Z3, zero floats.
+func VerifyFarkas(cert *FarkasCertificate) error {
+	if cert == nil {
+		return fmt.Errorf("farkas: nil certificate")
+	}
+	if len(cert.Constraints) == 0 {
+		return fmt.Errorf("farkas: empty constraints")
+	}
+	if len(cert.Multipliers) != len(cert.Constraints) {
+		return fmt.Errorf("farkas: multipliers count (%d) != constraints count (%d)", len(cert.Multipliers), len(cert.Constraints))
+	}
+
+	zero := new(big.Rat)
+	ys := make([]*big.Rat, len(cert.Multipliers))
+	hasPositive := false
+	for i, ms := range cert.Multipliers {
+		y, ok := new(big.Rat).SetString(strings.TrimSpace(ms))
+		if !ok {
+			return fmt.Errorf("farkas: invalid rational multiplier[%d]=%q", i, ms)
+		}
+		if y.Sign() < 0 {
+			return fmt.Errorf("farkas: negative multiplier[%d]=%s violates Farkas non-negativity", i, y.RatString())
+		}
+		if y.Sign() > 0 {
+			hasPositive = true
+		}
+		ys[i] = y
+	}
+	if !hasPositive {
+		return fmt.Errorf("farkas: all multipliers are zero")
+	}
+
+	// Collect the FULL union of variables from both cert.Variables and every constraint.Coeffs
+	// so a forged certificate cannot smuggle uncanceled variables outside cert.Variables.
+	varSet := make(map[string]struct{}, len(cert.Variables))
+	for _, v := range cert.Variables {
+		varSet[v] = struct{}{}
+	}
+	for _, c := range cert.Constraints {
+		for v := range c.Coeffs {
+			varSet[v] = struct{}{}
+		}
+	}
+	allVars := make([]string, 0, len(varSet))
+	for v := range varSet {
+		allVars = append(allVars, v)
+	}
+	sort.Strings(allVars)
+
+	// 1. Verify sum_i (y_i * coeff_{i,v}) == 0 for EVERY variable v.
+	for _, v := range allVars {
+		sum := new(big.Rat)
+		for i, c := range cert.Constraints {
+			if coeff, ok := c.Coeffs[v]; ok && coeff != 0 {
+				term := new(big.Rat).Mul(ys[i], big.NewRat(coeff, 1))
+				sum.Add(sum, term)
+			}
+		}
+		if sum.Cmp(zero) != 0 {
+			return fmt.Errorf("farkas: variable %q fails cancellation: sum=%s (expected 0)", v, sum.RatString())
+		}
+	}
+
+	// 2. Verify sum_i (y_i * rhs_i) == ContradictionRHS < 0.
+	rhsSum := new(big.Rat)
+	for i, c := range cert.Constraints {
+		term := new(big.Rat).Mul(ys[i], big.NewRat(c.RHS, 1))
+		rhsSum.Add(rhsSum, term)
+	}
+	declaredRHS, ok := new(big.Rat).SetString(strings.TrimSpace(cert.ContradictionRHS))
+	if !ok {
+		return fmt.Errorf("farkas: invalid contradiction_rhs %q", cert.ContradictionRHS)
+	}
+	if rhsSum.Cmp(declaredRHS) != 0 {
+		return fmt.Errorf("farkas: computed RHS %s != declared contradiction_rhs %s", rhsSum.RatString(), declaredRHS.RatString())
+	}
+	if rhsSum.Sign() >= 0 {
+		return fmt.Errorf("farkas: RHS sum %s is not strictly negative (no contradiction proven)", rhsSum.RatString())
+	}
+	return nil
+}
+
+// VerifyFarkasBindsConstraint ensures that after VerifyFarkas passes, the certificate actually
+// relies (with strictly positive multiplier) on an expected peer constraint — preventing a
+// malicious peer from submitting an unrelated self-contradictory Farkas proof.
+func VerifyFarkasBindsConstraint(cert *FarkasCertificate, expected LinearConstraint) error {
+	if err := VerifyFarkas(cert); err != nil {
+		return err
+	}
+	for i, c := range cert.Constraints {
+		if c.Label != expected.Label || c.RHS != expected.RHS || len(c.Coeffs) != len(expected.Coeffs) {
+			continue
+		}
+		match := true
+		for k, v := range expected.Coeffs {
+			if c.Coeffs[k] != v {
+				match = false
+				break
+			}
+		}
+		if !match {
+			continue
+		}
+		y, ok := new(big.Rat).SetString(strings.TrimSpace(cert.Multipliers[i]))
+		if ok && y.Sign() > 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("farkas: certificate does not actively bind expected constraint %q (rhs=%d)", expected.Label, expected.RHS)
+}

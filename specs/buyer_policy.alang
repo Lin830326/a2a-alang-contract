@@ -1,0 +1,13 @@
+(module "buyer_policy")
+
+; Buyer's private procurement policy: max_budget and max_lead_days stay strictly local.
+(rule buyer_policy
+  (inputs
+    (max_budget (int 1000 100000))
+    (max_lead_days (int 1 60))
+    (price (int 1000 100000))
+    (lead_days (int 1 60)))
+  (require (<= price max_budget) "E_OVER_BUYER_BUDGET"
+    (note "Unit price cannot exceed buyer's private budget cap"))
+  (require (<= lead_days max_lead_days) "E_LEAD_TIME_EXCEEDS_DEADLINE"
+    (note "Delivery lead time must meet buyer's deadline")))
