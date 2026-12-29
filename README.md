@@ -9,6 +9,7 @@
   <a href="#get-started-30-seconds"><b>Quickstart</b></a> ·
   <a href="#how-it-works">How It Works</a> ·
   <a href="#security--verification-coverage">Security</a> ·
+  <a href="llms.txt"><code>llms.txt</code></a> ·
   <b>English</b> ·
   <a href="docs/translations/README.zh-TW.md">繁體中文</a>
 </p>
@@ -141,7 +142,13 @@ sequenceDiagram
 | **`a2a-alang-contract`** *(This repo)* | Community A2A v1.0 Extension built on `a2aproject/a2a-go/v2` for secret-redacted Z3 negotiation & pure-Go Farkas refutation | Go 1.26+ · A2A v1.0 JSON-RPC |
 | **[`Phycord`](https://github.com/Lin830326/phycord)** | Zero-trust multi-window guardrails, stage-sliced memory & biomimetic spatial navigation | Go (0 deps) · 15 MCP tools |
 | **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** | Screenshot-free CDP DOM geometry, occlusion & active adversarial UI auditor | Node >= 24 (0 npm deps) |
+| **[`Gemcast`](https://github.com/Lin830326/gemcast)** | 0-browser-token Gemini Web CDP worker, Deep Research & red-team router + A-Lang Z3 | Node / TS · Chrome CDP · MCP |
+| **[`Agy Doctor`](https://github.com/Lin830326/agy-doctor)** | Local Antigravity customization audit, collision detector & interactive MCP App | Go (0 deps) · MCP App |
+| **[`Architect Skill`](https://github.com/Lin830326/architect-skill)** | Empirical `/architect` skill for high-stakes engineering + optional A-Lang Z3 gate | Agent Skill · Python tests |
+| **[`Eng Toolkit`](https://github.com/Lin830326/eng-toolkit)** | Unit-checked reproducible engineering calculation & structural/MEP check MCP | Node >= 24 · MCP |
+| **[`Tactile HTML Editor`](https://github.com/Lin830326/tactile-html-editor)** | Single-file offline human-AI HTML & spreadsheet lineage editor | Browser · 0 build deps |
 
+- **Agent-Native Index**: [`llms.txt`](llms.txt)
 - **Upstream A2A SDK**: [`a2aproject/a2a-go`](https://github.com/a2aproject/a2a-go)
 - **License**: [Apache-2.0](LICENSE)
 - **Languages**: **English** | [繁體中文](docs/translations/README.zh-TW.md)

@@ -9,6 +9,7 @@
   <a href="#30-秒快速上手"><b>30 秒上手</b></a> ·
   <a href="#實際運作流程">運作流程</a> ·
   <a href="#安全與驗證覆蓋">安全測試</a> ·
+  <a href="../../llms.txt"><code>llms.txt</code></a> ·
   <a href="../../README.md">English</a> ·
   <b>繁體中文</b>
 </p>
@@ -141,7 +142,13 @@ sequenceDiagram
 | **`a2a-alang-contract`** *(本專案)* | 基於 `a2aproject/a2a-go/v2` 的合規 A2A v1.0 社群擴充，提供不洩密 Z3 殘差協商與純 Go Farkas 反駁證明 | Go 1.26+ · A2A v1.0 JSON-RPC |
 | **[`Phycord`](https://github.com/Lin830326/phycord)** | 零信任跨視窗護欄、階段記憶切片與仿生空間導航 | Go（0 依賴）· 15 MCP 工具 |
 | **[`ui-geometry-audit`](https://github.com/Lin830326/ui-geometry-audit)** | 無截圖 CDP DOM 幾何、遮蔽與主動對抗式 UI 審計器 | Node >= 24（0 npm 依賴） |
+| **[`Gemcast`](https://github.com/Lin830326/gemcast)** | 0 瀏覽器 Token 之 Gemini 網頁版 CDP Worker、Deep Research 與紅隊路由 + A-Lang Z3 | Node / TS · Chrome CDP · MCP |
+| **[`Agy Doctor`](https://github.com/Lin830326/agy-doctor)** | 本機 Antigravity 客製套件健檢、衝突偵測與互動式 MCP App | Go（0 依賴）· MCP App |
+| **[`Architect Skill`](https://github.com/Lin830326/architect-skill)** | 高風險工程師實證 `/architect` Skill + 選配 A-Lang Z3 閘門 | Agent Skill · Python 測試 |
+| **[`Eng Toolkit`](https://github.com/Lin830326/eng-toolkit)** | 單位校驗、可重現工程計算與土木/機電檢核 MCP | Node >= 24 · MCP |
+| **[`Tactile HTML Editor`](https://github.com/Lin830326/tactile-html-editor)** | 單檔離線人機共編 HTML 與試算表資料溯源編輯器 | 瀏覽器 · 0 建置依賴 |
 
+- **Agent 原生索引**：[`llms.txt`](../../llms.txt)
 - **上游官方 SDK**：[`a2aproject/a2a-go`](https://github.com/a2aproject/a2a-go)
 - **授權條款**：[Apache-2.0](../../LICENSE)
 - **語言版本**：[English](../../README.md) | **繁體中文**
