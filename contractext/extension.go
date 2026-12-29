@@ -8,7 +8,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/a2aproject/a2a-go/v2/a2a"
 )
@@ -63,6 +65,21 @@ type ResidualOffer struct {
 	WorldHash     string          `json:"world_hash"`
 	CertJSON      json.RawMessage `json:"cert_json"`      // Ed25519-signed Z3 Proof Certificate from `alang cert issue`
 	SellerPubKey  string          `json:"seller_pub_key"` // 64-hex Ed25519 public key
+}
+
+// CertifiedResidual returns the residual packet to solve with. The certificate covers only the text and
+// the units it was issued for, so a packet with another text or unit is refused.
+func (o *ResidualOffer) CertifiedResidual(cert *CertVerifyResult) (json.RawMessage, error) {
+	var packet ResidualResult
+	if err := json.Unmarshal(o.Residual, &packet); err != nil {
+		return nil, fmt.Errorf("decode residual packet: %w", err)
+	}
+	hasCert := slices.ContainsFunc(cert.Results, func(r CertUnitResult) bool { return r.OK && r.Unit == o.Unit })
+	if !hasCert || packet.Unit != o.Unit || packet.ResidualAlang != o.ResidualAlang || packet.WorldHash != o.WorldHash {
+		return nil, errors.New("the certificate does not cover the residual packet")
+	}
+	// Encode the checked fields again, so that alang reads nothing else from the peer's packet.
+	return json.Marshal(packet)
 }
 
 // DealProposal is Turn 2a sent by the Buyer Agent when Z3 finds a Pareto-optimal feasible deal.
