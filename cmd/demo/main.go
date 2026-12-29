@@ -24,7 +24,6 @@ func main() {
 		SpecPath:   "specs/seller_quote.alang",
 		Unit:       "seller_quote",
 		SecretCost: 6900, // Strictly private — never leaves Seller!
-		MinMargin:  700,
 	})
 	if err != nil {
 		log.Fatalf("init seller agent: %v", err)

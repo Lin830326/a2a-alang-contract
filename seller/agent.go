@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"iter"
+	"log"
 	"net/http"
 	"sync"
 
@@ -22,16 +23,15 @@ type Config struct {
 	SpecPath   string
 	Unit       string
 	SecretCost int // Strictly private — NEVER transmitted over A2A
-	MinMargin  int // Minimum margin required in specs/seller_quote.alang (default 700)
 	KeyPair    *contractext.KeyPair
 	CLI        *contractext.AlangCLI
 }
 
 type taskSession struct {
-	ContractID              string
-	BuyerID                 string
-	WorldHash               string
-	ExpectedFloorConstraint contractext.LinearConstraint
+	ContractID   string
+	BuyerID      string
+	WorldHash    string
+	QuotedBounds []contractext.LinearConstraint
 }
 
 // Agent implements a2asrv.AgentExecutor for verifiable A2A contract negotiation.
@@ -51,9 +51,6 @@ func NewAgent(ctx context.Context, cfg Config) (*Agent, error) {
 	}
 	if cfg.SellerID == "" {
 		cfg.SellerID = "seller-agent-1"
-	}
-	if cfg.MinMargin == 0 {
-		cfg.MinMargin = 700
 	}
 	if cfg.KeyPair == nil {
 		kp, err := cfg.CLI.Keygen(ctx)
@@ -171,31 +168,26 @@ func (a *Agent) handleRFQ(ctx context.Context, ec *a2asrv.ExecutorContext, raw j
 		"secret_cost": a.cfg.SecretCost,
 	})
 	if err != nil {
-		yield(failEvent(ec, fmt.Sprintf("partial-eval failed: %v", err)), nil)
+		yield(internalError(ec, "partial-eval", err), nil)
 		return
 	}
 
 	// Step 2: Issue an Ed25519-signed Z3 Proof Certificate over the redacted residual spec.
 	certJSON, err := a.cfg.CLI.CertIssue(ctx, residual.ResidualAlang, a.cfg.KeyPair.PrivKey)
 	if err != nil {
-		yield(failEvent(ec, fmt.Sprintf("cert issue failed: %v", err)), nil)
+		yield(internalError(ec, "cert issue", err), nil)
 		return
 	}
 
 	if rfq.ContractID == "" {
 		rfq.ContractID = string(ec.TaskID)
 	}
-	floorPrice := int64(a.cfg.SecretCost + a.cfg.MinMargin)
 	a.mu.Lock()
 	a.sessions[ec.TaskID] = taskSession{
-		ContractID: rfq.ContractID,
-		BuyerID:    rfq.BuyerID,
-		WorldHash:  residual.WorldHash,
-		ExpectedFloorConstraint: contractext.LinearConstraint{
-			Label:  "E_BELOW_MIN_MARGIN",
-			Coeffs: map[string]int64{"u:price": -1},
-			RHS:    -floorPrice,
-		},
+		ContractID:   rfq.ContractID,
+		BuyerID:      rfq.BuyerID,
+		WorldHash:    residual.WorldHash,
+		QuotedBounds: contractext.QuotedBounds(residual.ResidualAlang),
 	}
 	a.mu.Unlock()
 
@@ -211,7 +203,7 @@ func (a *Agent) handleRFQ(ctx context.Context, ec *a2asrv.ExecutorContext, raw j
 	}
 	offerPart, err := contractext.NewContractPart(contractext.KindResidualOffer, offer)
 	if err != nil {
-		yield(failEvent(ec, fmt.Sprintf("encode residual offer: %v", err)), nil)
+		yield(internalError(ec, "encode residual offer", err), nil)
 		return
 	}
 
@@ -259,7 +251,7 @@ func (a *Agent) handleDealProposal(ctx context.Context, ec *a2asrv.ExecutorConte
 	runRes, err := a.cfg.CLI.RunRule(ctx, a.cfg.SpecPath, a.cfg.Unit, evalInput)
 	if err != nil {
 		a.deleteSession(ec.TaskID)
-		yield(failEvent(ec, fmt.Sprintf("seller rule execution error: %v", err)), nil)
+		yield(internalError(ec, "seller rule execution", err), nil)
 		return
 	}
 	if !runRes.OK {
@@ -277,13 +269,13 @@ func (a *Agent) handleDealProposal(ctx context.Context, ec *a2asrv.ExecutorConte
 		VerifiedByVM: true,
 	}
 	if err := contractext.SignSettlement(receipt, a.cfg.KeyPair.PrivKey); err != nil {
-		yield(failEvent(ec, fmt.Sprintf("sign settlement receipt: %v", err)), nil)
+		yield(internalError(ec, "sign settlement receipt", err), nil)
 		return
 	}
 
 	receiptPart, err := contractext.NewContractPart(contractext.KindSettlementReceipt, receipt)
 	if err != nil {
-		yield(failEvent(ec, fmt.Sprintf("encode settlement receipt: %v", err)), nil)
+		yield(internalError(ec, "encode settlement receipt", err), nil)
 		return
 	}
 
@@ -327,8 +319,8 @@ func (a *Agent) handleFarkasRefutation(ec *a2asrv.ExecutorContext, raw json.RawM
 	}
 
 	// Zero-Z3-trust algebraic verification in pure Go math/big.Rat!
-	// Also proves the refutation actively binds Seller's real residual floor constraint.
-	if err := contractext.VerifyFarkasBindsConstraint(&ref.Certificate, sess.ExpectedFloorConstraint); err != nil {
+	// Also proves the refutation actively binds a bound of Seller's own quote, on price or on delivery.
+	if err := contractext.VerifyFarkasBindsConstraint(&ref.Certificate, sess.QuotedBounds...); err != nil {
 		a.deleteSession(ec.TaskID)
 		yield(failEvent(ec, fmt.Sprintf("invalid Farkas refutation certificate: %v", err)), nil)
 		return
@@ -336,7 +328,7 @@ func (a *Agent) handleFarkasRefutation(ec *a2asrv.ExecutorContext, raw json.RawM
 
 	refPart, err := contractext.NewContractPart(contractext.KindFarkasRefutation, ref)
 	if err != nil {
-		yield(failEvent(ec, fmt.Sprintf("encode verified refutation artifact: %v", err)), nil)
+		yield(internalError(ec, "encode verified refutation artifact", err), nil)
 		return
 	}
 	artEv := a2a.NewArtifactEvent(ec, refPart)
@@ -366,6 +358,12 @@ func (a *Agent) deleteSession(id a2a.TaskID) {
 
 func failEvent(ec *a2asrv.ExecutorContext, reason string) *a2a.TaskStatusUpdateEvent {
 	return a2a.NewStatusUpdateEvent(ec, a2a.TaskStateFailed, a2a.NewMessageForTask(a2a.MessageRoleAgent, ec, a2a.NewTextPart(reason)))
+}
+
+// internalError tells the peer only which step failed. The cause can name local files, so it goes to the log.
+func internalError(ec *a2asrv.ExecutorContext, step string, err error) *a2a.TaskStatusUpdateEvent {
+	log.Printf("seller task %s: %s failed: %v", ec.TaskID, step, err)
+	return failEvent(ec, step+" failed on the seller's side")
 }
 
 func rejectEvent(ec *a2asrv.ExecutorContext, reason string) *a2a.TaskStatusUpdateEvent {

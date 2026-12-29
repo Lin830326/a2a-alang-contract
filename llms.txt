@@ -1,6 +1,6 @@
 # a2a-alang-contract (`v0.1.0`)
 
-> Standards-compliant A2A v1.0 Extension in Go (`github.com/a2aproject/a2a-go/v2 v2.9.0`) + A-Lang Omega (`alang >= 2.4.1`) for secret-redacted Z3 symbolic residual negotiation, Ed25519 proof certificates, and pure-Go zero-Z3-trust Farkas dual refutation.
+> Standards-compliant A2A v1.0 Extension in Go (`github.com/a2aproject/a2a-go/v2 v2.9.0`) + A-Lang Omega (`alang >= 2.4.3`) for secret-redacted Z3 symbolic residual negotiation, Ed25519 proof certificates, and pure-Go zero-Z3-trust Farkas dual refutation.
 
 *(Independent community extension — not affiliated with or endorsed by Google or the Linux Foundation A2A project.)*
 
@@ -11,7 +11,7 @@
 - **Do not use when**: Tasks require pure unstructured prose with no quantitative/policy invariants, or require strict zero-threshold zero-knowledge cryptography (`partial-eval` hides `secret_cost` while exposing derived threshold inequalities like `price >= 7600`).
 
 ## Install & Run (30 Seconds)
-Requires **Go `>= 1.26`**, **[`alang` `>= 2.4.1`](https://github.com/Lin830326/alang/releases)**, and `z3` on `PATH`.
+Requires **Go `>= 1.26`**, **[`alang` `>= 2.4.3`](https://github.com/Lin830326/alang/releases)**, and `z3` on `PATH`.
 
 ```bash
 git clone https://github.com/Lin830326/a2a-alang-contract.git
@@ -31,7 +31,7 @@ go run ./cmd/demo
 ## Protocol Flow & Wire Envelopes (`contractext/extension.go`)
 1. `rfq`: Buyer requests a secret-redacted residual offer over A2A JSON-RPC `SendMessage`.
 2. `residual_offer`: Seller runs `alang partial-eval --redact-known` (folding `secret_cost` locally) + `alang cert issue` (Ed25519 signature) and returns `TASK_STATE_INPUT_REQUIRED`.
-3. Buyer verifies Seller's Ed25519 certificate (`integrity_ok` & `signature_verified`) and runs `alang a2a solve` locally (0 LLM tokens) against private `max_budget` and `max_lead_days`.
+3. Buyer verifies Seller's Ed25519 certificate (`integrity_ok` & `signature_verified`), refuses a residual packet whose text or unit the certificate does not cover, and runs `alang a2a solve` locally (0 LLM tokens) against private `max_budget` and `max_lead_days`.
 4. **Feasible (`SAT`) -> `deal_proposal`**: Seller independently re-runs `alang run` against its real `secret_cost` (ignoring any peer-supplied `secret_cost`), signs a `settlement_receipt` A2A Artifact, and completes with `TASK_STATE_COMPLETED`.
 5. **Infeasible (`UNSAT`) -> `farkas_refutation`**: Buyer runs `alang a2a refute`; Seller verifies the `0 <= c < 0` Farkas dual contradiction in pure Go `math/big.Rat` (`contractext/farkas.go`) + `VerifyFarkasBindsConstraint` (zero Z3 runtime trust, zero floats) and terminates with `TASK_STATE_REJECTED`.
 
@@ -41,11 +41,14 @@ go run ./cmd/demo
   - **UNSAT Farkas refutation**: `TASK_STATE_REJECTED`, `0` LLM tokens, `UNSAT Core: [E_OVER_BUYER_BUDGET, E_BELOW_MIN_MARGIN]`, pure-Go `math/big.Rat` proof `0 <= -600 < 0` (`~192–285 ms`).
   - **Adversarial lowball & parameter spoofing**: Rejected (`TASK_STATE_REJECTED`) when Buyer injects `price=7000` + `secret_cost=1000`.
   - **Forged Farkas refutation**: Rejected (`TASK_STATE_FAILED`) by `VerifyFarkasBindsConstraint`.
+  - **Delivery-only refutation**: Accepted (`TASK_STATE_REJECTED`) when only the delivery time is impossible (Buyer needs 4 days, Seller needs 5).
+  - **Quote outside the certificate**: Buyer refuses a residual packet with another text or an uncertified unit.
+  - **Seller failure**: Buyer learns only which step failed, never the private key, `secret_cost`, or command line.
 - **Pure-Go Farkas Verifier (`contractext/farkas_test.go`)**: 6 adversarial subtests (`negative_multiplier`, `non-canceling_variable`, `smuggled_undeclared_variable`, `tampered_contradiction_rhs`, `non-negative_RHS`, `oversized_rational_string_DoS_guard`).
 
 ## Honest Limitations
 - **Not zero-knowledge (`partial-eval` disclosure)**: `partial-eval --redact-known` conceals `secret_cost` and formula internals, but exposes derived threshold inequalities (e.g., `price >= 7600`). For zero-threshold disclosure, keep seller rules private and validate proposals strictly server-side with `alang run`.
-- **Seller local `alang` + `z3` binary**: While `UNSAT` refutation verification (`contractext/farkas.go`) requires **zero Z3 calls** (pure Go `math/big.Rat`), Seller `partial-eval`, `cert issue`, and `alang run` require `alang >= 2.4.1` and `z3` on `PATH`.
+- **Seller local `alang` + `z3` binary**: While `UNSAT` refutation verification (`contractext/farkas.go`) requires **zero Z3 calls** (pure Go `math/big.Rat`), Seller `partial-eval`, `cert issue`, and `alang run` require `alang >= 2.4.3` and `z3` on `PATH`.
 
 ## Canonical References
 - [README.md](README.md) · [繁體中文 README](docs/translations/README.zh-TW.md)
@@ -55,7 +58,7 @@ go run ./cmd/demo
 
 ## State-Loop x A-Lang Omega Ecosystem
 - **State-Loop** (`v0.10.2`, Flagship Node.js >= 22.13 / 24 transactional fuse & CaMeL kernel): https://github.com/Lin830326/state-loop
-- **A-Lang Omega** (`v2.4.2`, Z3 formal policy language & 5-target compiler): https://github.com/Lin830326/alang
+- **A-Lang Omega** (`v2.4.3`, Z3 formal policy language & 5-target compiler): https://github.com/Lin830326/alang
 - **a2a-alang-contract** (this repo, A2A v1.0 verifiable contract extension + pure-Go Farkas): https://github.com/Lin830326/a2a-alang-contract
 - **Phycord** (`v3.2.0`, Go zero-dep multi-window gates & biomimetic nav): https://github.com/Lin830326/phycord
 - **UI Geometry Audit** (`v0.4.0`, screenshot-free Chrome CDP UI & causal auditor): https://github.com/Lin830326/ui-geometry-audit

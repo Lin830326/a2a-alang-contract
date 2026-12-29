@@ -8,10 +8,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
-// AlangCLI provides a safe, zero-shell-injection wrapper around the local `alang` (>= 2.4) binary.
+// MinVersion is the first alang release whose `cert verify` proves every claim in a certificate again.
+// Older releases accept false claims, so they cannot check a certificate from an untrusted seller.
+const MinVersion = "2.4.3"
+
+// AlangCLI provides a safe, zero-shell-injection wrapper around the local `alang` (>= MinVersion) binary.
 type AlangCLI struct {
 	Binary string
 }
@@ -57,6 +62,14 @@ type CertVerifyResult struct {
 	IntegrityOK       bool `json:"integrity_ok"`
 	SignatureVerified bool `json:"signature_verified"`
 	Verified          int  `json:"verified"`
+	// Results names the units that have a certificate. `alang cert verify` does not report the others.
+	Results []CertUnitResult `json:"results"`
+}
+
+// CertUnitResult is the result for one certificate.
+type CertUnitResult struct {
+	Unit string `json:"unit"`
+	OK   bool   `json:"ok"`
 }
 
 // RunResult is the parsed output of `alang run`.
@@ -77,9 +90,25 @@ func (c *AlangCLI) runCmd(ctx context.Context, args ...string) ([]byte, error) {
 	if err != nil {
 		// Some alang commands (like `solve` on UNSAT or `run` on rule violation) return non-zero
 		// while still writing structured JSON to stdout. Return stdout alongside the error.
-		return stdout.Bytes(), fmt.Errorf("alang %s failed: %w (stderr: %s)", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+		// The arguments can hold the private key, so the error names only the command, such as `cert issue`.
+		return stdout.Bytes(), fmt.Errorf("alang %s failed: %w (stderr: %s)", strings.Join(args[:min(2, len(args))], " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return stdout.Bytes(), nil
+}
+
+// checkVersion reads the output of `alang version` and refuses releases before MinVersion.
+func checkVersion(out string) error {
+	var have, want [3]int
+	if _, err := fmt.Sscanf(MinVersion, "%d.%d.%d", &want[0], &want[1], &want[2]); err != nil {
+		return err
+	}
+	if _, err := fmt.Sscanf(out, "alang %d.%d.%d", &have[0], &have[1], &have[2]); err != nil {
+		return fmt.Errorf("cannot read the alang version from %q", out)
+	}
+	if slices.Compare(have[:], want[:]) < 0 {
+		return fmt.Errorf("%s cannot check certificates from other agents, install alang >= %s", strings.TrimSpace(out), MinVersion)
+	}
+	return nil
 }
 
 // Keygen generates an Ed25519 keypair via `alang a2a keygen`.
@@ -244,7 +273,16 @@ func (c *AlangCLI) CertIssue(ctx context.Context, specAlang, privKeyHex string) 
 }
 
 // CertVerify independently verifies a Proof Certificate's integrity and Ed25519 signature.
+// It refuses an alang binary older than MinVersion.
 func (c *AlangCLI) CertVerify(ctx context.Context, specAlang string, certJSON json.RawMessage, trustPubHex string) (*CertVerifyResult, error) {
+	version, err := c.runCmd(ctx, "version")
+	if err != nil {
+		return nil, err
+	}
+	if err := checkVersion(string(version)); err != nil {
+		return nil, err
+	}
+
 	tmpDir, err := os.MkdirTemp("", "alang-cert-verify-*")
 	if err != nil {
 		return nil, err

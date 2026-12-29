@@ -111,6 +111,11 @@ func Negotiate(ctx context.Context, cardURL string, opts Options) (*Outcome, err
 		return nil, fmt.Errorf("seller proof certificate rejected: ok=%v integrity=%v sig=%v", certRes.OK, certRes.IntegrityOK, certRes.SignatureVerified)
 	}
 
+	residual, err := offer.CertifiedResidual(certRes)
+	if err != nil {
+		return nil, fmt.Errorf("seller offer rejected: %w", err)
+	}
+
 	// 5. Solve Buyer's private policy + Seller's redacted residual locally via Z3 (0 LLM tokens).
 	buyerKnown := map[string]any{
 		"max_budget":    opts.MaxBudget,
@@ -121,7 +126,7 @@ func Negotiate(ctx context.Context, cardURL string, opts Options) (*Outcome, err
 		opts.SpecPath,
 		opts.Unit,
 		buyerKnown,
-		offer.Residual,
+		residual,
 		map[string]string{"price": "minimize", "lead_days": "minimize"},
 		[]string{"price", "lead_days"},
 	)
@@ -174,7 +179,7 @@ func Negotiate(ctx context.Context, cardURL string, opts Options) (*Outcome, err
 	if err != nil {
 		return nil, fmt.Errorf("buyer partial-eval for refutation failed: %w", err)
 	}
-	farkasCert, err := opts.CLI.Refute(ctx, buyerResidual.ResidualAlang, opts.Unit, offer.Residual)
+	farkasCert, err := opts.CLI.Refute(ctx, buyerResidual.ResidualAlang, opts.Unit, residual)
 	if err != nil {
 		return nil, fmt.Errorf("alang a2a refute failed: %w", err)
 	}

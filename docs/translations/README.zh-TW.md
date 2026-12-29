@@ -32,7 +32,7 @@
 
 **直接貼給你的 Coding Agent 開始**（Claude Code、Cursor、Codex、Antigravity、Gemini CLI）：
 
-> Clone `https://github.com/Lin830326/a2a-alang-contract`，確認 Go `>= 1.26` 與 `alang --version`（`>= 2.4.1`），再執行 `go test -race -v ./...` 與 `go run ./cmd/demo` 實測真實 A2A v1.0 SAT 成交與純 Go 零 Z3 信任 Farkas 無解證明。
+> Clone `https://github.com/Lin830326/a2a-alang-contract`，確認 Go `>= 1.26` 與 `alang --version`（`>= 2.4.3`），再執行 `go test -race -v ./...` 與 `go run ./cmd/demo` 實測真實 A2A v1.0 SAT 成交與純 Go 零 Z3 信任 Farkas 無解證明。
 
 ### 為什麼需要 `a2a-alang-contract`？
 
@@ -47,14 +47,14 @@
 
 ### 實測數據總覽
 
-於 Go `1.27.4` ＋ `github.com/a2aproject/a2a-go/v2 v2.9.0` ＋ `alang 2.4.1` 真實 HTTP/JSON-RPC A2A v1.0 通道實測（含 GitHub Actions `ubuntu-latest` CI 同步驗證）：
+於 Go `1.27.4` ＋ `github.com/a2aproject/a2a-go/v2 v2.9.0` ＋ `alang 2.4.3` 真實 HTTP/JSON-RPC A2A v1.0 通道實測（含 GitHub Actions `ubuntu-latest` CI 同步驗證），延遲數字以 `alang 2.4.1` 量測：
 
 | 實測情境 | 條款條件 | A2A 最終任務狀態 | 實測耗時與 Token | 密碼學與數學保證 |
 | :--- | :--- | :---: | :---: | :--- |
 | **有解成交（`SAT`）** | 賣方 `secret_cost=6900`（`+700` 毛利）vs 買方 `max_budget=8500` | `TASK_STATE_COMPLETED` | **`373 ms` · `0` LLM Token** | `secret_cost` 零外洩（`leaked=false`）、Ed25519 憑證驗過、最佳解 `{price: 7600, lead_days: 5}` ＋簽章收據 |
 | **無解反駁（`UNSAT`）** | 賣方底線 `7600` vs 買方 `max_budget=7000` | `TASK_STATE_REJECTED` | **`285 ms` · `0` LLM Token** | `UNSAT Core: [E_OVER_BUYER_BUDGET, E_BELOW_MIN_MARGIN]`、純 Go `math/big.Rat` 驗過 `0 <= -600 < 0` |
 | **對抗攻擊：惡意壓價與竄改** | 買方強送 `price=7000` 並夾帶 `secret_cost=1000` | `TASK_STATE_REJECTED` | **`~150 ms` · `0` LLM Token** | 賣方忽略外部覆寫並由本地 `alang run` 直接拒單 |
-| **對抗攻擊：偽造無關 Farkas 證明** | 買方送出與賣方無關的 `0 <= -1` 假反駁 | `TASK_STATE_FAILED` | **`~120 ms` · `0` LLM Token** | 純 Go `VerifyFarkasBindsConstraint` 檢查未綁定賣方 `-7600` 底線即刻攔截 |
+| **對抗攻擊：偽造無關 Farkas 證明** | 買方送出與賣方無關的 `0 <= -1` 假反駁 | `TASK_STATE_FAILED` | **`~120 ms` · `0` LLM Token** | 純 Go `VerifyFarkasBindsConstraint` 檢查未綁定賣方報價中的任何界限（例如 `-7600` 底線）即刻攔截 |
 
 ### 先說清楚：`a2a-alang-contract` 是什麼、不是什麼？
 
@@ -70,7 +70,7 @@
 
 ## 30 秒快速上手
 
-需求：**Go `>= 1.26`** 與 **[`alang` `>= 2.4.1`](https://github.com/Lin830326/alang/releases)**（搭配 `z3` 位於 `PATH`）。
+需求：**Go `>= 1.26`** 與 **[`alang` `>= 2.4.3`](https://github.com/Lin830326/alang/releases)**（搭配 `z3` 位於 `PATH`）。更舊的 `alang` 會接受憑證裡的不實宣稱，因此買方會拒絕使用。
 
 ```bash
 # 1. 以 Z3 嚴格檢查買賣雙方契約規格
@@ -102,7 +102,7 @@ sequenceDiagram
     Note over S: 本地 alang partial-eval (隱藏 secret_cost=6900)<br/>+ Ed25519 alang cert issue
     S-->>B: Task (TASK_STATE_INPUT_REQUIRED) + [kind: residual_offer + cert_json]
 
-    Note over B: 獨立驗證賣方 Ed25519 憑證 (integrity_ok & signature_verified)<br/>+ 本地 alang a2a solve (0 LLM Token)
+    Note over B: 獨立驗證賣方 Ed25519 憑證 (integrity_ok & signature_verified)<br/>+ 確認憑證涵蓋殘差封包<br/>+ 本地 alang a2a solve (0 LLM Token)
 
     alt 有解成交 (SAT — 買方 max_budget=8500)
         B->>S: SendMessage [kind: deal_proposal {price: 7600, lead_days: 5}]
@@ -111,7 +111,7 @@ sequenceDiagram
     else 無解反駁 (UNSAT — 買方 max_budget=7000)
         Note over B: 本地 alang a2a refute -> Farkas 對偶證明 (0 <= -600 < 0)
         B->>S: SendMessage [kind: farkas_refutation]
-        Note over S: 純 Go math/big.Rat VerifyFarkasBindsConstraint<br/>(零 Z3 信任，檢查是否真實綁定賣方底價)
+        Note over S: 純 Go math/big.Rat VerifyFarkasBindsConstraint<br/>(零 Z3 信任，檢查是否真實綁定賣方報價中的界限)
         S-->>B: Artifact (verified-farkas-refutation) + TASK_STATE_REJECTED
     end
 ```
@@ -127,8 +127,8 @@ sequenceDiagram
 | [`specs/seller_quote.alang`](../../specs/seller_quote.alang) · [`buyer_policy.alang`](../../specs/buyer_policy.alang) | 15 行人類可讀、Z3 驗證之買賣契約 | `alang check --z3 --strict` |
 | [`contractext/extension.go`](../../contractext/extension.go) | A2A v1.0 Extension URI、`AgentExtension`、型別化 `DataPart` 與 Ed25519 簽驗 | `e2e_test.go` |
 | [`contractext/farkas.go`](../../contractext/farkas.go) | 純 Go `math/big.Rat` 零 Z3 信任 Farkas 驗證器與 `VerifyFarkasBindsConstraint` | [`contractext/farkas_test.go`](../../contractext/farkas_test.go)（6 項防偽測試：負乘數、未消元、藏變數、竄改 RHS 等） |
-| [`contractext/alang_cli.go`](../../contractext/alang_cli.go) | 零 Shell 注入 `alang 2.4+` Go 呼叫封裝 | `e2e_test.go` |
-| [`seller/agent.go`](../../seller/agent.go) · [`buyer/client.go`](../../buyer/client.go) | `a2asrv.AgentExecutor` JSON-RPC 伺服器與 `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](../../e2e_test.go)（SAT、UNSAT Farkas、壓價／偽造參數、假 Farkas 攔截、無擴充純文字防護） |
+| [`contractext/alang_cli.go`](../../contractext/alang_cli.go) | 零 Shell 注入 `alang 2.4.3+` Go 呼叫封裝 | `e2e_test.go` |
+| [`seller/agent.go`](../../seller/agent.go) · [`buyer/client.go`](../../buyer/client.go) | `a2asrv.AgentExecutor` JSON-RPC 伺服器與 `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](../../e2e_test.go)（SAT、UNSAT Farkas、壓價／偽造參數、假 Farkas 攔截、憑證外報價攔截、失敗訊息不含機密、無擴充純文字防護） |
 | [`cmd/demo/main.go`](../../cmd/demo/main.go) | 獨立雙情境實機示範 | `go run ./cmd/demo` ＋ GitHub Actions CI |
 
 ---

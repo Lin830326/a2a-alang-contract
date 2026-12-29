@@ -32,7 +32,7 @@
 
 **Give this to your coding agent** (Claude Code, Cursor, Codex, Antigravity, Gemini CLI):
 
-> Clone `https://github.com/Lin830326/a2a-alang-contract`, verify Go `>= 1.26` and `alang --version` (`>= 2.4.1`), then run `go test -race -v ./...` and `go run ./cmd/demo` to execute live A2A v1.0 SAT settlement and pure-Go zero-Z3-trust Farkas refutation negotiations.
+> Clone `https://github.com/Lin830326/a2a-alang-contract`, verify Go `>= 1.26` and `alang --version` (`>= 2.4.3`), then run `go test -race -v ./...` and `go run ./cmd/demo` to execute live A2A v1.0 SAT settlement and pure-Go zero-Z3-trust Farkas refutation negotiations.
 
 ### Why `a2a-alang-contract`?
 
@@ -47,14 +47,14 @@ The **Agent2Agent (A2A) Protocol** standardizes how autonomous agents discover c
 
 ### Measured Results
 
-Verified live on Go `1.27.4` + `github.com/a2aproject/a2a-go/v2 v2.9.0` + `alang 2.4.1` over real HTTP/JSON-RPC A2A v1.0 transport (`go run ./cmd/demo` & GitHub Actions `ubuntu-latest` CI):
+Verified live on Go `1.27.4` + `github.com/a2aproject/a2a-go/v2 v2.9.0` + `alang 2.4.3` over real HTTP/JSON-RPC A2A v1.0 transport (`go run ./cmd/demo` & GitHub Actions `ubuntu-latest` CI). The latencies were measured with `alang 2.4.1`:
 
 | Scenario | Deal Parameters | A2A Final State | Measured Latency & Tokens | Cryptographic & Math Guarantees |
 | :--- | :--- | :---: | :---: | :--- |
 | **Feasible Deal (`SAT`)** | Seller `secret_cost=6900` (`+700` margin) vs Buyer `max_budget=8500` | `TASK_STATE_COMPLETED` | **`373 ms` · `0` LLM tokens** | `secret_cost` redacted (`leaked=false`), Ed25519 cert verified, Pareto `{price: 7600, lead_days: 5}` + signed Artifact |
 | **Infeasible Deal (`UNSAT`)** | Seller floor `7600` vs Buyer `max_budget=7000` | `TASK_STATE_REJECTED` | **`285 ms` · `0` LLM tokens** | `UNSAT Core: [E_OVER_BUYER_BUDGET, E_BELOW_MIN_MARGIN]`, Farkas `0 <= -600 < 0` verified in pure Go `math/big.Rat` |
 | **Adversarial Lowball & Spoofing** | Malicious Buyer sends `price=7000` + `secret_cost=1000` | `TASK_STATE_REJECTED` | **`~150 ms` · `0` LLM tokens** | Seller strips peer `secret_cost` override and blocks via independent `alang run` |
-| **Forged Farkas Refutation** | Malicious Buyer submits unrelated `0 <= -1` proof | `TASK_STATE_FAILED` | **`~120 ms` · `0` LLM tokens** | Blocked by pure-Go `VerifyFarkasBindsConstraint` (requires active binding to Seller's `-7600` floor) |
+| **Forged Farkas Refutation** | Malicious Buyer submits unrelated `0 <= -1` proof | `TASK_STATE_FAILED` | **`~120 ms` · `0` LLM tokens** | Blocked by pure-Go `VerifyFarkasBindsConstraint` (requires active binding to a bound in Seller's quote, such as the `-7600` floor) |
 
 ### Quick Clarification: What `a2a-alang-contract` IS vs. IS NOT
 
@@ -70,7 +70,7 @@ Verified live on Go `1.27.4` + `github.com/a2aproject/a2a-go/v2 v2.9.0` + `alang
 
 ## Get started (30 seconds)
 
-Requires **Go `>= 1.26`** and **[`alang` `>= 2.4.1`](https://github.com/Lin830326/alang/releases)** (`+ z3` on `PATH`).
+Requires **Go `>= 1.26`** and **[`alang` `>= 2.4.3`](https://github.com/Lin830326/alang/releases)** (`+ z3` on `PATH`). Older `alang` releases accept false claims in a certificate, so the Buyer refuses to use them.
 
 ```bash
 # 1. Verify contract specifications strictly with Z3
@@ -102,7 +102,7 @@ sequenceDiagram
     Note over S: Local alang partial-eval (secret_cost=6900 redacted)<br/>+ Ed25519 alang cert issue
     S-->>B: Task (TASK_STATE_INPUT_REQUIRED) + [kind: residual_offer + cert_json]
 
-    Note over B: Verify Seller Ed25519 cert (integrity_ok & signature_verified)<br/>+ Local alang a2a solve (0 LLM tokens)
+    Note over B: Verify Seller Ed25519 cert (integrity_ok & signature_verified)<br/>+ check that it covers the residual packet<br/>+ Local alang a2a solve (0 LLM tokens)
 
     alt Feasible (SAT — Buyer max_budget=8500)
         B->>S: SendMessage [kind: deal_proposal {price: 7600, lead_days: 5}]
@@ -111,7 +111,7 @@ sequenceDiagram
     else Infeasible (UNSAT — Buyer max_budget=7000)
         Note over B: Local alang a2a refute -> Farkas dual proof (0 <= -600 < 0)
         B->>S: SendMessage [kind: farkas_refutation]
-        Note over S: Pure-Go math/big.Rat VerifyFarkasBindsConstraint<br/>(ZERO Z3 trust, checks seller floor binding)
+        Note over S: Pure-Go math/big.Rat VerifyFarkasBindsConstraint<br/>(ZERO Z3 trust, checks binding to a bound in the quote)
         S-->>B: Artifact (verified-farkas-refutation) + TASK_STATE_REJECTED
     end
 ```
@@ -127,8 +127,8 @@ sequenceDiagram
 | [`specs/seller_quote.alang`](specs/seller_quote.alang) · [`buyer_policy.alang`](specs/buyer_policy.alang) | 15-line human-readable Z3-checked negotiation contracts | `alang check --z3 --strict` |
 | [`contractext/extension.go`](contractext/extension.go) | A2A v1.0 Extension URI, `AgentExtension`, typed `DataPart` envelopes, Ed25519 receipt signing | `e2e_test.go` |
 | [`contractext/farkas.go`](contractext/farkas.go) | Pure-Go `math/big.Rat` zero-Z3-trust Farkas verifier + `VerifyFarkasBindsConstraint` | [`contractext/farkas_test.go`](contractext/farkas_test.go) (6 tests incl. negative multiplier, uncanceled/smuggled var, tampered RHS) |
-| [`contractext/alang_cli.go`](contractext/alang_cli.go) | Zero-shell-injection Go wrapper for `alang 2.4+` | `e2e_test.go` |
-| [`seller/agent.go`](seller/agent.go) · [`buyer/client.go`](buyer/client.go) | `a2asrv.AgentExecutor` JSON-RPC Server & `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](e2e_test.go) (SAT, UNSAT Farkas, lowball/spoof block, forged Farkas block, plain-text guard) |
+| [`contractext/alang_cli.go`](contractext/alang_cli.go) | Zero-shell-injection Go wrapper for `alang 2.4.3+` | `e2e_test.go` |
+| [`seller/agent.go`](seller/agent.go) · [`buyer/client.go`](buyer/client.go) | `a2asrv.AgentExecutor` JSON-RPC Server & `a2aclient` + `a2aext.NewActivator` | [`e2e_test.go`](e2e_test.go) (SAT, UNSAT Farkas, lowball/spoof block, forged Farkas block, uncertified quote block, no secrets in failure messages, plain-text guard) |
 | [`cmd/demo/main.go`](cmd/demo/main.go) | Self-contained two-scenario live demo | `go run ./cmd/demo` + GitHub Actions CI |
 
 ---

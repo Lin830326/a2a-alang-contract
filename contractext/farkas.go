@@ -1,9 +1,13 @@
 package contractext
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"math/big"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -14,6 +18,26 @@ type LinearConstraint struct {
 	Label  string           `json:"label"`
 	Coeffs map[string]int64 `json:"coeffs"`
 	RHS    int64            `json:"rhs"`
+}
+
+var boundRequire = regexp.MustCompile(`\(require \((<=|>=) (\w+) (-?\d+)\) "(\w+)"`)
+
+// QuotedBounds returns the one-variable bounds of a residual spec, such as (>= lead_days 5), in the form
+// that `alang a2a refute` uses. It skips every other kind of requirement.
+func QuotedBounds(residualAlang string) []LinearConstraint {
+	var bounds []LinearConstraint
+	for _, m := range boundRequire.FindAllStringSubmatch(residualAlang, -1) {
+		limit, err := strconv.ParseInt(m[3], 10, 64)
+		if err != nil {
+			continue
+		}
+		sign := int64(1)
+		if m[1] == ">=" {
+			sign = -1
+		}
+		bounds = append(bounds, LinearConstraint{Label: m[4], Coeffs: map[string]int64{"u:" + m[2]: sign}, RHS: sign * limit})
+	}
+	return bounds
 }
 
 // FarkasCertificate is the exact JSON schema produced by `alang a2a refute`.
@@ -138,30 +162,22 @@ func VerifyFarkas(cert *FarkasCertificate) error {
 }
 
 // VerifyFarkasBindsConstraint ensures that after VerifyFarkas passes, the certificate actually
-// relies (with strictly positive multiplier) on an expected peer constraint — preventing a
+// relies (with strictly positive multiplier) on at least one expected peer constraint — preventing a
 // malicious peer from submitting an unrelated self-contradictory Farkas proof.
-func VerifyFarkasBindsConstraint(cert *FarkasCertificate, expected LinearConstraint) error {
+func VerifyFarkasBindsConstraint(cert *FarkasCertificate, expected ...LinearConstraint) error {
 	if err := VerifyFarkas(cert); err != nil {
 		return err
 	}
 	for i, c := range cert.Constraints {
-		if c.Label != expected.Label || c.RHS != expected.RHS || len(c.Coeffs) != len(expected.Coeffs) {
+		y, ok := new(big.Rat).SetString(strings.TrimSpace(cert.Multipliers[i]))
+		if !ok || y.Sign() <= 0 {
 			continue
 		}
-		match := true
-		for k, v := range expected.Coeffs {
-			if c.Coeffs[k] != v {
-				match = false
-				break
+		for _, e := range expected {
+			if c.Label == e.Label && c.RHS == e.RHS && maps.Equal(c.Coeffs, e.Coeffs) {
+				return nil
 			}
 		}
-		if !match {
-			continue
-		}
-		y, ok := new(big.Rat).SetString(strings.TrimSpace(cert.Multipliers[i]))
-		if ok && y.Sign() > 0 {
-			return nil
-		}
 	}
-	return fmt.Errorf("farkas: certificate does not actively bind expected constraint %q (rhs=%d)", expected.Label, expected.RHS)
+	return errors.New("farkas: certificate does not actively bind any expected constraint")
 }
